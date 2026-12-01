@@ -43,10 +43,10 @@ fi
 echo "3. Asegurando VPC predeterminada, subredes y Security Group..."
 VPC_ID="$(aws ec2 describe-vpcs --filters Name=isDefault,Values=true --query 'Vpcs[0].VpcId' --output text --region "$AWS_REGION")"
 SUBNETS="$(aws ec2 describe-subnets --filters "Name=vpc-id,Values=${VPC_ID}" --query 'Subnets[0:2].SubnetId' --output text --region "$AWS_REGION" | tr '\t' ',')"
-SG_ID="$(aws ec2 describe-security-groups --filters "Name=group-name,Values=sg-ms-vehiculos" "Name=vpc-id,Values=${VPC_ID}" --query 'SecurityGroups[0].GroupId' --output text --region "$AWS_REGION" 2>/dev/null || echo 'None')"
+SG_ID="$(aws ec2 describe-security-groups --filters "Name=group-name,Values=ms-vehiculos-sg" "Name=vpc-id,Values=${VPC_ID}" --query 'SecurityGroups[0].GroupId' --output text --region "$AWS_REGION" 2>/dev/null || echo 'None')"
 if [ -z "$SG_ID" ] || [ "$SG_ID" = "None" ]; then
   SG_ID="$(aws ec2 create-security-group \
-    --group-name "sg-ms-vehiculos" \
+    --group-name "ms-vehiculos-sg" \
     --description "SG ms-vehiculos EP3 puerto 9004" \
     --vpc-id "$VPC_ID" \
     --region "$AWS_REGION" \
