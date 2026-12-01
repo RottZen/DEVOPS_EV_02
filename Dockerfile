@@ -20,8 +20,8 @@ FROM eclipse-temurin:21-jre-alpine
 
 WORKDIR /app
 
-# Crear un usuario sin privilegios root
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+# Actualizar paquetes del sistema (OpenSSL/libc) y crear usuario sin privilegios root
+RUN apk upgrade --no-cache && addgroup -S appgroup && adduser -S appuser -G appgroup
 
 # Copia .jar generado
 COPY --from=builder /build/target/cl-matiivilla-vehiculos-0.0.1-SNAPSHOT.jar app.jar
