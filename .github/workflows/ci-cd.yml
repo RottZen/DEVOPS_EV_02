@@ -236,6 +236,7 @@ jobs:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
           AWS_DEFAULT_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
           ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
           ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
@@ -244,10 +245,13 @@ jobs:
         run: |
           START_TIME=$(date +%s)
           DEPLOY_STATUS="Omitido (sin credenciales AWS configuradas)"
+          PUBLIC_IP=""
 
           if [ -n "${AWS_ACCESS_KEY_ID:-}" ] && [ -n "${AWS_SECRET_ACCESS_KEY:-}" ]; then
             AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
             if [ -n "${ECR_REPOSITORY:-}" ] && [ -n "${ECS_CLUSTER:-}" ] && [ -n "${ECS_SERVICE:-}" ]; then
+              aws ecr describe-repositories --repository-names "$ECR_REPOSITORY" --region "$AWS_DEFAULT_REGION" >/dev/null 2>&1 || \
+                aws ecr create-repository --repository-name "$ECR_REPOSITORY" --region "$AWS_DEFAULT_REGION" >/dev/null
               ECR_REGISTRY="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_DEFAULT_REGION}.amazonaws.com"
               IMAGE_URI="${ECR_REGISTRY}/${ECR_REPOSITORY}:${GITHUB_SHA}"
               aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
@@ -255,6 +259,9 @@ jobs:
               docker push "$IMAGE_URI"
               chmod +x infra/ecs/deploy-ecs.sh
               AWS_REGION="$AWS_DEFAULT_REGION" IMAGE_URI="$IMAGE_URI" ./infra/ecs/deploy-ecs.sh
+              if [ -f /tmp/ecs_public_ip.txt ]; then
+                PUBLIC_IP=$(cat /tmp/ecs_public_ip.txt)
+              fi
               DEPLOY_STATUS="Desplegado en ECS (${ECS_CLUSTER}/${ECS_SERVICE})"
             else
               DEPLOY_STATUS="Credenciales AWS activas; faltan variables ECR_REPOSITORY/ECS_CLUSTER/ECS_SERVICE para desplegar ECS"
@@ -280,4 +287,12 @@ jobs:
             echo "| Cobertura de Pruebas (JaCoCo) | ${COVERAGE_PCT:-0}% |"
             echo "| Duración de Fase de Despliegue | ${DEPLOY_DURATION}s |"
             echo "| Commit | \`${GITHUB_SHA}\` |"
+            if [ -n "$PUBLIC_IP" ]; then
+              echo ""
+              echo "### URLs en Vivo (Amazon ECS Fargate)"
+              echo "- **API Base:** http://${PUBLIC_IP}:9004/"
+              echo "- **Swagger UI:** http://${PUBLIC_IP}:9004/swagger-ui/index.html"
+              echo "- **Health Actuator:** http://${PUBLIC_IP}:9004/actuator/health"
+              echo "- **Métricas Prometheus:** http://${PUBLIC_IP}:9004/actuator/prometheus"
+            fi
           } >> "$GITHUB_STEP_SUMMARY"

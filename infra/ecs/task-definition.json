@@ -4,15 +4,63 @@
   "requiresCompatibilities": [
     "FARGATE"
   ],
-  "cpu": "512",
-  "memory": "1024",
+  "cpu": "1024",
+  "memory": "2048",
   "executionRoleArn": "arn:aws:iam::<AWS_ACCOUNT_ID>:role/LabRole",
   "taskRoleArn": "arn:aws:iam::<AWS_ACCOUNT_ID>:role/LabRole",
   "containerDefinitions": [
     {
+      "name": "mysql-db",
+      "image": "public.ecr.aws/docker/library/mysql:8.0",
+      "essential": true,
+      "portMappings": [
+        {
+          "name": "mysql",
+          "containerPort": 3306,
+          "hostPort": 3306,
+          "protocol": "tcp"
+        }
+      ],
+      "environment": [
+        {
+          "name": "MYSQL_DATABASE",
+          "value": "vehiculos"
+        },
+        {
+          "name": "MYSQL_ROOT_PASSWORD",
+          "value": "<DB_PASSWORD>"
+        }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/ms-vehiculos",
+          "awslogs-region": "us-east-1",
+          "awslogs-stream-prefix": "mysql",
+          "awslogs-create-group": "true"
+        }
+      },
+      "healthCheck": {
+        "command": [
+          "CMD-SHELL",
+          "mysqladmin ping -h 127.0.0.1 -u root -p\"$MYSQL_ROOT_PASSWORD\" || exit 1"
+        ],
+        "interval": 10,
+        "timeout": 5,
+        "retries": 6,
+        "startPeriod": 20
+      }
+    },
+    {
       "name": "ms-vehiculos",
       "image": "<IMAGE_URI>",
       "essential": true,
+      "dependsOn": [
+        {
+          "containerName": "mysql-db",
+          "condition": "HEALTHY"
+        }
+      ],
       "portMappings": [
         {
           "name": "ms-vehiculos-http",
@@ -34,6 +82,18 @@
         {
           "name": "JPA_SHOW_SQL",
           "value": "false"
+        },
+        {
+          "name": "DB_URL",
+          "value": "jdbc:mysql://127.0.0.1:3306/vehiculos?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true"
+        },
+        {
+          "name": "DB_USERNAME",
+          "value": "root"
+        },
+        {
+          "name": "DB_PASSWORD",
+          "value": "<DB_PASSWORD>"
         }
       ],
       "logConfiguration": {
