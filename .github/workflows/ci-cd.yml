@@ -100,7 +100,6 @@ jobs:
           retention-days: 7
 
       - name: Configurar JDK 21 para análisis Sonar (opcional)
-        if: ${{ secrets.SONAR_TOKEN != '' }}
         uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
