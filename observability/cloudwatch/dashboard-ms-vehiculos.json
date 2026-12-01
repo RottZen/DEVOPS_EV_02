@@ -1,0 +1,133 @@
+{
+  "widgets": [
+    {
+      "type": "text",
+      "x": 0,
+      "y": 0,
+      "width": 24,
+      "height": 3,
+      "properties": {
+        "markdown": "# DOY0101 - Dashboard de Observabilidad y CI/CD (`ms-vehiculos`)\nPanel unificado de infraestructura ECS Fargate (Container Insights), logs estructurados y métricas del pipeline CI/CD."
+      }
+    },
+    {
+      "type": "metric",
+      "x": 0,
+      "y": 3,
+      "width": 12,
+      "height": 6,
+      "properties": {
+        "title": "ECS Container Insights - CPU y Memoria Utilizada",
+        "view": "timeSeries",
+        "stacked": false,
+        "region": "us-east-1",
+        "stat": "Average",
+        "period": 60,
+        "metrics": [
+          [ "ECS/ContainerInsights", "CpuUtilized", "ServiceName", "ms-vehiculos", "ClusterName", "doy0101-ecs" ],
+          [ ".", "MemoryUtilized", ".", ".", ".", ".", { "yAxis": "right" } ]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 12,
+      "y": 3,
+      "width": 6,
+      "height": 6,
+      "properties": {
+        "title": "Tareas Activas vs Deseadas",
+        "view": "singleValue",
+        "region": "us-east-1",
+        "stat": "Minimum",
+        "period": 60,
+        "metrics": [
+          [ "ECS/ContainerInsights", "RunningTaskCount", "ServiceName", "ms-vehiculos", "ClusterName", "doy0101-ecs" ],
+          [ ".", "DesiredTaskCount", ".", ".", ".", "." ]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 18,
+      "y": 3,
+      "width": 6,
+      "height": 6,
+      "properties": {
+        "title": "Red ECS (Rx / Tx Bytes)",
+        "view": "timeSeries",
+        "region": "us-east-1",
+        "stat": "Average",
+        "period": 60,
+        "metrics": [
+          [ "ECS/ContainerInsights", "NetworkRxBytes", "ServiceName", "ms-vehiculos", "ClusterName", "doy0101-ecs" ],
+          [ ".", "NetworkTxBytes", ".", ".", ".", "." ]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 0,
+      "y": 9,
+      "width": 8,
+      "height": 6,
+      "properties": {
+        "title": "CI/CD - Tiempo de Despliegue (s)",
+        "view": "timeSeries",
+        "region": "us-east-1",
+        "stat": "Average",
+        "period": 300,
+        "metrics": [
+          [ "DOY0101/CICD", "DeploymentDurationSeconds", "Service", "ms-vehiculos" ]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 8,
+      "y": 9,
+      "width": 8,
+      "height": 6,
+      "properties": {
+        "title": "CI/CD - Cobertura de Pruebas (%)",
+        "view": "singleValue",
+        "region": "us-east-1",
+        "stat": "Maximum",
+        "period": 300,
+        "metrics": [
+          [ "DOY0101/CICD", "TestCoveragePercent", "Service", "ms-vehiculos" ]
+        ]
+      }
+    },
+    {
+      "type": "metric",
+      "x": 16,
+      "y": 9,
+      "width": 8,
+      "height": 6,
+      "properties": {
+        "title": "CI/CD - Errores de Pipeline",
+        "view": "timeSeries",
+        "region": "us-east-1",
+        "stat": "Sum",
+        "period": 300,
+        "metrics": [
+          [ "DOY0101/CICD", "PipelineErrors", "Service", "ms-vehiculos" ]
+        ]
+      }
+    },
+    {
+      "type": "log",
+      "x": 0,
+      "y": 15,
+      "width": 24,
+      "height": 6,
+      "properties": {
+        "title": "Logs Estructurados ECS - Eventos WARN y ERROR",
+        "region": "us-east-1",
+        "query": "SOURCE '/ecs/ms-vehiculos' | fields @timestamp, log.level, log.logger, message\n| filter log.level in ['WARN', 'ERROR']\n| sort @timestamp desc\n| limit 50",
+        "view": "table"
+      }
+    }
+  ]
+}

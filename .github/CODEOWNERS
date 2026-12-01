@@ -1,0 +1,7 @@
+# Revisores obligatorios para rutas críticas de CI/CD, seguridad e infraestructura (IE5)
+/.github/workflows/ @RottZen
+/Dockerfile @RottZen
+/docker-compose.yml @RottZen
+/infra/ @RottZen
+/scripts/ @RottZen
+/pom.xml @RottZen

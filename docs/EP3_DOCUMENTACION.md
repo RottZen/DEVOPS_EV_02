@@ -1,0 +1,98 @@
+# Documentación Técnica — Evaluación Parcial N°3 (DOY0101)
+
+## 1. Arquitectura del Pipeline CI/CD y Trazabilidad (IE4)
+
+El pipeline implementado en [`.github/workflows/ci-cd.yml`](../.github/workflows/ci-cd.yml) integra pruebas automatizadas, controles de cumplimiento normativo, escaneo de seguridad de dependencias y contenedores, validación de observabilidad y despliegue orquestado en la nube.
+
+```mermaid
+flowchart LR
+    A["Push / PR a main o develop"] --> B["Fase 1: unit-tests<br/>JUnit 5 + JaCoCo >= 70%"]
+    B --> C["Fase 2: compliance-audit<br/>compliance-audit.sh + SonarCloud/SonarQube"]
+    B --> D["Fase 3: security-scan<br/>Snyk CLI (--severity-threshold=high)"]
+    C --> E["Fase 4: docker-build-and-scan<br/>Build Multi-Stage + Trivy + Smoke Test Compose"]
+    D --> E
+    E -->|Solo rama main| F["Fase 5: deploy-cloud<br/>Amazon ECR/ECS Fargate + CloudWatch Metrics"]
+```
+
+---
+
+## 2. Matriz de Cumplimiento de Indicadores de Evaluación (IE1–IE6)
+
+| Indicador | Implementación en el repositorio | Archivos clave |
+|---|---|---|
+| **IE1. Monitoreo y logging** | Spring Boot Actuator (`/actuator/health`, `/actuator/prometheus`), Micrometer Prometheus, logging estructurado JSON (ECS), alertas Prometheus y logs en CloudWatch (`awslogs`). | [`pom.xml`](../pom.xml), [`application.yml`](../src/main/resources/application.yml), [`VehiculoService.java`](../src/main/java/cl/matiivilla/vehiculos/service/VehiculoService.java), [`alerts.yml`](../observability/prometheus/alerts.yml) |
+| **IE2. Despliegue orquestado en la nube** | Definición de tarea y script automatizado para **Amazon ECS Fargate** (AWS Academy `LabRole`), además de manifiestos completos para **Kubernetes** con `Deployment`, `Service`, `ConfigMap`, `ServiceMonitor` y `HPA`. | [`task-definition.json`](../infra/ecs/task-definition.json), [`deploy-ecs.sh`](../infra/ecs/deploy-ecs.sh), [`infra/k8s/`](../infra/k8s/deployment.yaml) |
+| **IE3. Dashboard de métricas clave** | Dashboard **Grafana** auto-provisionado (disponibilidad, RPS, errores 4xx/5xx, latencia P95, CPU, Heap JVM, hilos) y plantilla **AWS CloudWatch** con Container Insights + métricas CI/CD (`DeploymentDurationSeconds`, `TestCoveragePercent`, `PipelineErrors`) + `$GITHUB_STEP_SUMMARY`. | [`ms-vehiculos-dashboard.json`](../observability/grafana/dashboards/ms-vehiculos-dashboard.json), [`dashboard-ms-vehiculos.json`](../observability/cloudwatch/dashboard-ms-vehiculos.json) |
+| **IE4. Documentación técnica** | Documentación de arquitectura, flujo CI/CD, toma de decisiones técnicas y guía operativa. | [`docs/EP3_DOCUMENTACION.md`](EP3_DOCUMENTACION.md), [`README.md`](../README.md) |
+| **IE5. Políticas de cumplimiento** | Auditoría automatizada de secretos, hardening de `Dockerfile` y manifiestos, configuración de SonarCloud/SonarQube, `CODEOWNERS`, plantilla de Pull Request y guía de Branch Protection Rules. | [`compliance-audit.sh`](../scripts/compliance-audit.sh), [`sonar-project.properties`](../sonar-project.properties), [`CODEOWNERS`](../.github/CODEOWNERS), [`pull_request_template.md`](../.github/pull_request_template.md) |
+| **IE6. Detención automática ante fallas críticas** | Quality gate JaCoCo (`>= 70%`), `compliance-audit.sh` (`exit 1`), Snyk (`--severity-threshold=high`), Trivy (`exit-code: 1`, `CRITICAL,HIGH`), Sonar Quality Gate (`sonar.qualitygate.wait=true`) y smoke test `/actuator/health`. | [`.github/workflows/ci-cd.yml`](../.github/workflows/ci-cd.yml), [`compliance-audit.sh`](../scripts/compliance-audit.sh) |
+
+---
+
+## 3. Cómo las Herramientas Permiten Tomar Decisiones Técnicas
+
+1. **JaCoCo (`>= 70%`) y SonarCloud / SonarQube**: permiten detectar regresiones de cobertura y deuda técnica antes de fusionar código a `main`. Si un cambio reduce la cobertura o introduce code smells/bugs bloqueantes, el equipo decide refactorizar o ampliar pruebas antes de desplegar.
+2. **Snyk y Trivy**: identifican vulnerabilidades conocidas (CVE) tanto en dependencias Maven (`pom.xml`) como en capas del sistema operativo/JRE de la imagen Docker. Permiten priorizar parches de versiones (como las propiedades `tomcat.version` o `jackson-bom.version` en `pom.xml`) o cambios de imagen base antes de llegar a producción.
+3. **Auditoría normativa (`scripts/compliance-audit.sh`)**: garantiza que ningún cambio elimine controles obligatorios (usuario no-root, probes de salud, límites de recursos, ausencia de credenciales literales). Evita despliegues con configuraciones inseguras o no observables.
+4. **Actuator + Micrometer + Prometheus + Grafana + CloudWatch**:
+   - **Latencia P95 y tasa de errores 4xx/5xx**: permiten detectar degradaciones tras un despliegue o rutas con fallas frecuentes y decidir hacer rollback o escalar réplicas.
+   - **CPU, Memoria Heap JVM y HPA**: permiten ajustar `requests`/`limits` de contenedores o umbrales de autoescalado con datos reales de consumo.
+   - **Logs estructurados JSON (`ecs`)**: facilitan filtrar eventos `WARN` y `ERROR` por `log.level` y `log.logger` en CloudWatch Logs Insights para diagnosticar incidentes rápidamente.
+   - **Métricas CI/CD (`DeploymentDurationSeconds`, `TestCoveragePercent`, `PipelineErrors`)**: permiten medir estabilidad del proceso de entrega y detectar cuellos de botella en compilación o despliegue.
+
+---
+
+## 4. Configuración Pendiente en GitHub y AWS (Checklist del Equipo)
+
+### 4.1 Secrets y Variables en GitHub (`Settings > Secrets and variables > Actions`)
+
+- **Secrets obligatorios / recomendados**:
+  - `SNYK_TOKEN`: token de autenticación de Snyk (ya utilizado en EV02).
+  - `SONAR_TOKEN`: *(opcional)* token de SonarCloud/SonarQube para activar el Quality Gate remoto.
+  - `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`: credenciales temporales de AWS Academy Learner Lab (o IAM) para desplegar en ECS y enviar métricas a CloudWatch.
+- **Variables (`Variables` tab)**:
+  - `AWS_REGION`: `us-east-1`
+  - `ECR_REPOSITORY`: nombre del repositorio ECR (ej. `ms-vehiculos`)
+  - `ECS_CLUSTER`: nombre del clúster ECS (ej. `doy0101-ecs`)
+  - `ECS_SERVICE`: nombre del servicio ECS (ej. `ms-vehiculos`)
+  - `SONAR_ORGANIZATION` y `SONAR_HOST_URL`: *(si se usa SonarCloud / servidor Sonar propio)*
+
+### 4.2 Branch Protection Rules en GitHub (`Settings > Branches > Add branch protection rule`)
+
+Configurar sobre la rama `main`:
+1. Marcar **Require a pull request before merging** (mínimo 1 aprobación y **Require review from Code Owners**).
+2. Marcar **Require status checks to pass before merging** y seleccionar los jobs:
+   - `Pruebas Unitarias y JaCoCo (>=70%)`
+   - `Auditoría de Cumplimiento y Calidad`
+   - `Análisis de Seguridad con Snyk`
+   - `Build Docker, Trivy y Observabilidad`
+3. Marcar **Do not allow bypassing the above settings**.
+
+---
+
+## 5. Cómo Demostrar la Detención Automática del Pipeline (IE6)
+
+Para generar la evidencia de bloqueo automático en una rama de prueba / Pull Request (sin afectar `main`):
+
+- **Opción A (Falla de cumplimiento / secreto expuesto)**: agregar temporalmente una línea de prueba `password: clave_insegura_demo` en `src/main/resources/application.yml` y hacer push a una rama de prueba. El job `compliance-audit` fallará en `scripts/compliance-audit.sh` con código `1` e impedirá continuar hacia `docker-build-and-scan` y `deploy-cloud`.
+- **Opción B (Falla de calidad / cobertura)**: comentar temporalmente tests en `VehiculoServiceTest.java` para bajar la cobertura bajo `70%`. El job `unit-tests` fallará en `jacoco:check` y detendrá todo el pipeline.
+
+Luego revertir el cambio de prueba y verificar el pipeline en verde.
+
+---
+
+## 6. Secciones Obligatorias a Completar por el Equipo (Sin IA)
+
+> [!IMPORTANT]
+> De acuerdo con las **Indicaciones para el Uso de Inteligencia Artificial (IA)** de `EP3_DOY0101_Estudiante.pdf`, las conclusiones, justificaciones técnicas finales y reflexiones individuales deben ser redactadas íntegramente por los estudiantes sin apoyo de IA.
+
+### 6.1 Declaración de Uso de Herramientas de IA
+- **Herramienta(s) utilizada(s):** `[COMPLETAR POR EL EQUIPO]`
+- **Cómo se aplicó y validó:** `[COMPLETAR POR EL EQUIPO — citar según https://bibliotecas.duoc.cl/ia]`
+
+### 6.2 Conclusiones del Equipo
+`[COMPLETAR POR EL EQUIPO SIN IA]`
+
+### 6.3 Reflexiones Individuales
+- **Integrante 1 (Nombre y Apellido):** `[COMPLETAR SIN IA — aprendizaje obtenido y contribución personal al proyecto]`
+- **Integrante 2 (Nombre y Apellido):** `[COMPLETAR SIN IA — aprendizaje obtenido y contribución personal al proyecto]`

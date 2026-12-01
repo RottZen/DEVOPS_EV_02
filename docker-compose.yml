@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # ========================================================
   # Servicio 1: Base de Datos MySQL
@@ -9,16 +7,16 @@ services:
     container_name: mysql-vehiculos
     restart: always
     environment:
-      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-localdev_mysql}
       MYSQL_DATABASE: vehiculos
     ports:
-      - "3307:3306" # Mapeamos puerto 3307 por si las moscas
+      - "3307:3306"
     volumes:
       - mysql_data:/var/lib/mysql
     networks:
       - devops-net
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-prootpassword"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-localdev_mysql}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -43,14 +41,20 @@ services:
     environment:
       - DB_URL=jdbc:mysql://mysql-db:3306/vehiculos?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
       - DB_USERNAME=root
-      - DB_PASSWORD=rootpassword
+      - DB_PASSWORD=${DB_PASSWORD:-localdev_mysql}
       - SERVER_PORT=9004
-      - SPRING_PROFILES_ACTIVE=prod
+      - LOG_FORMAT=ecs
     depends_on:
       mysql-db:
-        condition: service_healthy # heathcheck para esperar a que la base de datos esté lista
+        condition: service_healthy
     networks:
       - devops-net
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9004/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
     deploy:
       resources:
         limits:
@@ -60,12 +64,66 @@ services:
           cpus: '0.25'
           memory: 256M
 
-# Red interna aislada para comunicación entre servicios
+  # ========================================================
+  # Servicio 3: Prometheus (Metricas y Alertas)
+  # ========================================================
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    container_name: prometheus-vehiculos
+    restart: unless-stopped
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      ms-vehiculos:
+        condition: service_started
+    networks:
+      - devops-net
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+
+  # ========================================================
+  # Servicio 4: Grafana (Dashboard de Observabilidad)
+  # ========================================================
+  grafana:
+    image: grafana/grafana:11.5.2
+    container_name: grafana-vehiculos
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      prometheus:
+        condition: service_started
+    networks:
+      - devops-net
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+
 networks:
   devops-net:
     driver: bridge
 
-# Volumen persistente para que los datos no se pierdan
 volumes:
   mysql_data:
+    driver: local
+  prometheus_data:
+    driver: local
+  grafana_data:
     driver: local

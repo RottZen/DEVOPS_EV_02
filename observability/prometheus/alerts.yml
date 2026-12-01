@@ -1,0 +1,47 @@
+groups:
+  - name: ms-vehiculos-alerts
+    rules:
+      - alert: MicroservicioVehiculosCaido
+        expr: up{job="ms-vehiculos"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Microservicio ms-vehiculos caido"
+          description: "Prometheus no logra recolectar metricas desde /actuator/prometheus hace mas de 1 minuto."
+
+      - alert: AltaTasaErroresHTTP5xx
+        expr: sum(rate(http_server_requests_seconds_count{application="ms-vehiculos",status=~"5.."}[5m])) > 0.05
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Alta tasa de errores HTTP 5xx en ms-vehiculos"
+          description: "Se registran errores internos de servidor (>0.05 req/s) en los ultimos 5 minutos."
+
+      - alert: AltaTasaErroresHTTP4xx
+        expr: sum(rate(http_server_requests_seconds_count{application="ms-vehiculos",status=~"4.."}[5m])) > 0.5
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Incremento de errores HTTP 4xx en ms-vehiculos"
+          description: "Aumento sostenido de peticiones invalidas o recursos no encontrados."
+
+      - alert: UsoMemoriaJVMAlto
+        expr: (sum(jvm_memory_used_bytes{application="ms-vehiculos",area="heap"}) / sum(jvm_memory_max_bytes{application="ms-vehiculos",area="heap"})) > 0.85
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Uso elevado de Heap JVM (>85%)"
+          description: "El heap de la JVM supera el 85% del maximo asignado."
+
+      - alert: LatenciaP95Alta
+        expr: histogram_quantile(0.95, sum(rate(http_server_requests_seconds_bucket{application="ms-vehiculos",uri!~"/actuator.*"}[5m])) by (le)) > 1.0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Latencia P95 sobre 1 segundo en ms-vehiculos"
+          description: "El percentil 95 de respuesta HTTP supera 1.0s."

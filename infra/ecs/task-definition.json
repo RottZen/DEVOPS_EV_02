@@ -1,0 +1,60 @@
+{
+  "family": "ms-vehiculos",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": [
+    "FARGATE"
+  ],
+  "cpu": "512",
+  "memory": "1024",
+  "executionRoleArn": "arn:aws:iam::<AWS_ACCOUNT_ID>:role/LabRole",
+  "taskRoleArn": "arn:aws:iam::<AWS_ACCOUNT_ID>:role/LabRole",
+  "containerDefinitions": [
+    {
+      "name": "ms-vehiculos",
+      "image": "<IMAGE_URI>",
+      "essential": true,
+      "portMappings": [
+        {
+          "name": "ms-vehiculos-http",
+          "containerPort": 9004,
+          "hostPort": 9004,
+          "protocol": "tcp",
+          "appProtocol": "http"
+        }
+      ],
+      "environment": [
+        {
+          "name": "SERVER_PORT",
+          "value": "9004"
+        },
+        {
+          "name": "LOG_FORMAT",
+          "value": "ecs"
+        },
+        {
+          "name": "JPA_SHOW_SQL",
+          "value": "false"
+        }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/ms-vehiculos",
+          "awslogs-region": "us-east-1",
+          "awslogs-stream-prefix": "ecs",
+          "awslogs-create-group": "true"
+        }
+      },
+      "healthCheck": {
+        "command": [
+          "CMD-SHELL",
+          "wget -qO- http://localhost:9004/actuator/health || exit 1"
+        ],
+        "interval": 30,
+        "timeout": 5,
+        "retries": 3,
+        "startPeriod": 45
+      }
+    }
+  ]
+}

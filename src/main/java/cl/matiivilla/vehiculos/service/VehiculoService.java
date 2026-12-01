@@ -5,12 +5,14 @@ import cl.matiivilla.vehiculos.dto.VehiculoResponse;
 import cl.matiivilla.vehiculos.model.Vehiculo;
 import cl.matiivilla.vehiculos.repository.VehiculoRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class VehiculoService {
@@ -29,6 +31,7 @@ public class VehiculoService {
 
     public VehiculoResponse create(VehiculoRequest request) {
         if (vehiculoRepository.existsByPatente(request.getPatente())) {
+            log.warn("Conflicto al crear vehiculo: patente duplicada={}", request.getPatente());
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Ya existe un vehículo con la patente " + request.getPatente());
         }
@@ -43,7 +46,9 @@ public class VehiculoService {
                 .disponible(request.getDisponible())
                 .build();
 
-        return toResponse(vehiculoRepository.save(vehiculo));
+        Vehiculo guardado = vehiculoRepository.save(vehiculo);
+        log.info("Vehiculo creado id={} patente={}", guardado.getId(), guardado.getPatente());
+        return toResponse(guardado);
     }
 
     public VehiculoResponse update(Long id, VehiculoRequest request) {
@@ -52,6 +57,7 @@ public class VehiculoService {
         vehiculoRepository.findByPatente(request.getPatente())
                 .filter(otro -> !otro.getId().equals(id))
                 .ifPresent(otro -> {
+                    log.warn("Conflicto al actualizar vehiculo id={}: patente duplicada={}", id, request.getPatente());
                     throw new ResponseStatusException(HttpStatus.CONFLICT,
                             "Ya existe un vehículo con la patente " + request.getPatente());
                 });
@@ -64,18 +70,24 @@ public class VehiculoService {
         vehiculo.setTipo(request.getTipo());
         vehiculo.setDisponible(request.getDisponible());
 
-        return toResponse(vehiculoRepository.save(vehiculo));
+        Vehiculo actualizado = vehiculoRepository.save(vehiculo);
+        log.info("Vehiculo actualizado id={} patente={}", actualizado.getId(), actualizado.getPatente());
+        return toResponse(actualizado);
     }
 
     public void delete(Long id) {
         Vehiculo vehiculo = buscarOFallar(id);
         vehiculoRepository.delete(vehiculo);
+        log.info("Vehiculo eliminado id={} patente={}", id, vehiculo.getPatente());
     }
 
     private Vehiculo buscarOFallar(Long id) {
         return vehiculoRepository.findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "No se encontró el vehículo con id " + id));
+                .orElseThrow(() -> {
+                    log.warn("Vehiculo no encontrado id={}", id);
+                    return new ResponseStatusException(HttpStatus.NOT_FOUND,
+                            "No se encontró el vehículo con id " + id);
+                });
     }
 
     private VehiculoResponse toResponse(Vehiculo vehiculo) {

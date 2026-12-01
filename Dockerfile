@@ -33,5 +33,8 @@ USER appuser
 # Puerto ms-vehiculos
 EXPOSE 9004
 
+# Sonda de salud para orquestadores (Docker Compose / ECS)
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 CMD wget -qO- http://localhost:9004/actuator/health || exit 1
+
 # Parametros JVM optimizados para contenedores
 ENTRYPOINT ["java", "-XX:+UseContainerSupport", "-XX:MaxRAMPercentage=75.0", "-jar", "app.jar"]

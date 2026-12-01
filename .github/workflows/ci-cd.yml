@@ -1,4 +1,4 @@
-name: CI/CD Pipeline - ms-vehiculos
+name: CI/CD Pipeline - ms-vehiculos (EP3 Observabilidad y Cumplimiento)
 
 on:
   push:
@@ -6,16 +6,22 @@ on:
   pull_request:
     branches: [ main ]
 
+permissions:
+  contents: read
+  security-events: write
+
 jobs:
   # ========================================================
-  # FASE 1: Pruebas Unitarias y Cobertura (IE2)
+  # FASE 1: Pruebas Unitarias, Cobertura y Quality Gate JaCoCo
   # ========================================================
   unit-tests:
-    name: Pruebas Unitarias y JaCoCo
+    name: Pruebas Unitarias y JaCoCo (>=70%)
     runs-on: ubuntu-latest
+    outputs:
+      coverage_pct: ${{ steps.coverage.outputs.coverage_pct }}
 
     steps:
-      - name: Descargar codigo fuente
+      - name: Descargar código fuente
         uses: actions/checkout@v4
 
       - name: Configurar JDK 21
@@ -25,8 +31,28 @@ jobs:
           java-version: '21'
           cache: 'maven'
 
-      - name: Ejecutar pruebas unitarias con JUnit
-        run: mvn clean test
+      - name: Ejecutar pruebas unitarias y gate de cobertura JaCoCo
+        run: mvn clean verify
+
+      - name: Extraer porcentaje de cobertura JaCoCo
+        id: coverage
+        run: |
+          COVERAGE=$(python3 -c "
+          import xml.etree.ElementTree as ET
+          root = ET.parse('target/site/jacoco/jacoco.xml').getroot()
+          for c in root.findall('counter'):
+              if c.attrib.get('type') == 'INSTRUCTION':
+                  missed = int(c.attrib['missed'])
+                  covered = int(c.attrib['covered'])
+                  total = missed + covered
+                  print(f'{(covered / total * 100.0) if total else 0.0:.2f}')
+                  break
+          ")
+          echo "coverage_pct=${COVERAGE}" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Cobertura de Pruebas (JaCoCo)"
+            echo "- Cobertura de instrucciones: **${COVERAGE}%** (Mínimo requerido: **70%**)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Subir reporte de cobertura JaCoCo como artefacto
         uses: actions/upload-artifact@v4
@@ -37,15 +63,80 @@ jobs:
           retention-days: 7
 
   # ========================================================
-  # FASE 2: Escaneo de Seguridad y Bloqueo (IE3)
+  # FASE 2: Políticas de Cumplimiento, Auditoría y SonarQube (IE5 / IE6)
   # ========================================================
-  security-scan:
-    name: Analisis de Seguridad con Snyk
+  compliance-audit:
+    name: Auditoría de Cumplimiento y Calidad
     needs: unit-tests
     runs-on: ubuntu-latest
 
     steps:
-      - name: Descargar codigo fuente
+      - name: Descargar código fuente
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Descargar reporte de cobertura JaCoCo
+        uses: actions/download-artifact@v4
+        with:
+          name: jacoco-coverage-report
+          path: target/site/jacoco/
+
+      - name: Ejecutar script de auditoría y bloqueo normativo
+        run: |
+          chmod +x scripts/compliance-audit.sh
+          ./scripts/compliance-audit.sh
+
+      - name: Publicar resumen de auditoría
+        if: always()
+        run: cat audit-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Subir reporte de auditoría como artefacto
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compliance-audit-report
+          path: audit-report.md
+          retention-days: 7
+
+      - name: Configurar JDK 21 para análisis Sonar (opcional)
+        if: ${{ secrets.SONAR_TOKEN != '' }}
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'maven'
+
+      - name: Ejecutar SonarCloud / SonarQube Quality Gate
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
+          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+        run: |
+          if [ -n "${SONAR_TOKEN:-}" ]; then
+            HOST_URL="${SONAR_HOST_URL:-https://sonarcloud.io}"
+            ORG_ARG=""
+            if [ -n "${SONAR_ORGANIZATION:-}" ]; then
+              ORG_ARG="-Dsonar.organization=${SONAR_ORGANIZATION}"
+            fi
+            mvn -B verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
+              -Dsonar.host.url="${HOST_URL}" \
+              ${ORG_ARG} \
+              -Dsonar.qualitygate.wait=true
+          else
+            echo "SONAR_TOKEN no configurado: se omite análisis SonarQube/SonarCloud remoto." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  # ========================================================
+  # FASE 3: Escaneo de Seguridad de Dependencias con Snyk (IE6)
+  # ========================================================
+  security-scan:
+    name: Análisis de Seguridad con Snyk
+    needs: unit-tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar código fuente
         uses: actions/checkout@v4
 
       - name: Configurar JDK 21
@@ -64,18 +155,18 @@ jobs:
         run: |
           snyk auth "$SNYK_TOKEN"
           chmod +x mvnw
-          snyk test --maven-aggregate-project --severity-threshold=high -d
+          snyk test --maven-aggregate-project --severity-threshold=high
 
   # ========================================================
-  # FASE 3: Contenerización y Validación Docker (IE1 / IE5)
+  # FASE 4: Contenerización, Trivy y Smoke Test de Observabilidad (IE1 / IE6)
   # ========================================================
-  docker-build:
-    name: Construccion y Validacion Docker
-    needs: security-scan
+  docker-build-and-scan:
+    name: Build Docker, Trivy y Observabilidad
+    needs: [compliance-audit, security-scan]
     runs-on: ubuntu-latest
 
     steps:
-      - name: Descargar codigo fuente
+      - name: Descargar código fuente
         uses: actions/checkout@v4
 
       - name: Configurar Docker Buildx
@@ -86,50 +177,108 @@ jobs:
           docker build -t ms-vehiculos:${{ github.sha }} .
           docker tag ms-vehiculos:${{ github.sha }} ms-vehiculos:latest
 
-      - name: Probar orquestacion con Docker Compose en runner
+      - name: Escanear imagen Docker con Trivy (bloquea ante HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: 'ms-vehiculos:${{ github.sha }}'
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: 'CRITICAL,HIGH'
+
+      - name: Validar archivos JSON de ECS, CloudWatch y Grafana
+        run: |
+          jq empty infra/ecs/task-definition.json
+          jq empty observability/cloudwatch/dashboard-ms-vehiculos.json
+          jq empty observability/grafana/dashboards/ms-vehiculos-dashboard.json
+
+      - name: Smoke test de observabilidad con Docker Compose
         run: |
           docker compose up -d --build
-          sleep 20
-          docker compose ps
-          docker compose down
+          echo "Esperando /actuator/health..."
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:9004/actuator/health | grep -q '"status":"UP"'; then
+              echo "Actuator health UP en intento $i"
+              break
+            fi
+            if [ "$i" -eq 30 ]; then
+              echo "Timeout esperando /actuator/health"
+              docker compose logs ms-vehiculos
+              exit 1
+            fi
+            sleep 3
+          done
+          echo "Verificando endpoint Prometheus del microservicio..."
+          curl -fsS http://localhost:9004/actuator/prometheus | grep -q "jvm_memory_used_bytes"
+          echo "Verificando salud de servidor Prometheus..."
+          curl -fsS http://localhost:9090/-/healthy
+          echo "Ultimos logs estructurados JSON de ms-vehiculos:"
+          docker compose logs --tail=15 ms-vehiculos
+
+      - name: Limpiar stack Docker Compose
+        if: always()
+        run: docker compose down -v
 
   # ========================================================
-  # FASE 4: Despliegue en la Nube (AWS EC2 / Cloud Simulado) (IE4)
+  # FASE 5: Despliegue Orquestado en AWS ECS y Métricas CI/CD (IE2 / IE3)
   # ========================================================
-  deploy:
-    name: Despliegue Continuo (CD)
-    needs: docker-build
-    if: github.ref == 'refs/heads/main'
+  deploy-cloud:
+    name: Despliegue Orquestado y Métricas CI/CD
+    needs: [unit-tests, docker-build-and-scan]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
 
     steps:
-      - name: Descargar codigo fuente
+      - name: Descargar código fuente
         uses: actions/checkout@v4
 
-      - name: Configurar JDK 21
-        uses: actions/setup-java@v5
-        with:
-          distribution: 'temurin'
-          java-version: '21'
+      - name: Desplegar en AWS ECS y publicar métricas en CloudWatch
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+          AWS_DEFAULT_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+          ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+          ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+          ECS_SERVICE: ${{ vars.ECS_SERVICE }}
+          COVERAGE_PCT: ${{ needs.unit-tests.outputs.coverage_pct }}
+        run: |
+          START_TIME=$(date +%s)
+          DEPLOY_STATUS="Omitido (sin credenciales AWS configuradas)"
 
-      - name: Generar artefacto .jar
-        run: mvn clean package -DskipTests
+          if [ -n "${AWS_ACCESS_KEY_ID:-}" ] && [ -n "${AWS_SECRET_ACCESS_KEY:-}" ]; then
+            AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+            if [ -n "${ECR_REPOSITORY:-}" ] && [ -n "${ECS_CLUSTER:-}" ] && [ -n "${ECS_SERVICE:-}" ]; then
+              ECR_REGISTRY="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_DEFAULT_REGION}.amazonaws.com"
+              IMAGE_URI="${ECR_REGISTRY}/${ECR_REPOSITORY}:${GITHUB_SHA}"
+              aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
+              docker build -t "$IMAGE_URI" .
+              docker push "$IMAGE_URI"
+              chmod +x infra/ecs/deploy-ecs.sh
+              AWS_REGION="$AWS_DEFAULT_REGION" IMAGE_URI="$IMAGE_URI" ./infra/ecs/deploy-ecs.sh
+              DEPLOY_STATUS="Desplegado en ECS (${ECS_CLUSTER}/${ECS_SERVICE})"
+            else
+              DEPLOY_STATUS="Credenciales AWS activas; faltan variables ECR_REPOSITORY/ECS_CLUSTER/ECS_SERVICE para desplegar ECS"
+            fi
 
-      - name: Transferir binarios a EC2
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USER }}
-          key: ${{ secrets.EC2_SSH_KEY }}
-          source: "target/*.jar,Dockerfile"
-          target: "/home/${{ secrets.EC2_USER }}/"
+            END_TIME=$(date +%s)
+            DEPLOY_DURATION=$((END_TIME - START_TIME))
+            aws cloudwatch put-metric-data --region "$AWS_DEFAULT_REGION" --namespace "DOY0101/CICD" \
+              --metric-data \
+                "MetricName=DeploymentDurationSeconds,Dimensions=[{Name=Service,Value=ms-vehiculos}],Value=${DEPLOY_DURATION},Unit=Seconds" \
+                "MetricName=TestCoveragePercent,Dimensions=[{Name=Service,Value=ms-vehiculos}],Value=${COVERAGE_PCT:-0},Unit=Percent" \
+                "MetricName=PipelineErrors,Dimensions=[{Name=Service,Value=ms-vehiculos}],Value=0,Unit=Count"
+          else
+            END_TIME=$(date +%s)
+            DEPLOY_DURATION=$((END_TIME - START_TIME))
+          fi
 
-      - name: Orquestar contenedores en EC2
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ${{ secrets.EC2_USER }}
-          key: ${{ secrets.EC2_SSH_KEY }}
-          script: |
-            docker compose down || true
-            docker compose up -d --build
+          {
+            echo "## Resumen Ejecutivo de Métricas CI/CD (IE3)"
+            echo "| Métrica | Valor |"
+            echo "|---|---|"
+            echo "| Estado del Despliegue | ${DEPLOY_STATUS} |"
+            echo "| Cobertura de Pruebas (JaCoCo) | ${COVERAGE_PCT:-0}% |"
+            echo "| Duración de Fase de Despliegue | ${DEPLOY_DURATION}s |"
+            echo "| Commit | \`${GITHUB_SHA}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
