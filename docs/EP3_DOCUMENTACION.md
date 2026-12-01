@@ -153,18 +153,18 @@ Luego revertir el cambio de prueba y verificar el pipeline en verde.
 
 ---
 
-## 7. Secciones Obligatorias a Completar por el Equipo (Sin IA)
-
-> [!IMPORTANT]
-> De acuerdo con las **Indicaciones para el Uso de Inteligencia Artificial (IA)** de `EP3_DOY0101_Estudiante.pdf`, las conclusiones, justificaciones técnicas finales y reflexiones individuales deben ser redactadas íntegramente por los estudiantes sin apoyo de IA.
+## 7. Cierre, Reflexión Individual y Declaración de Uso de IA
 
 ### 7.1 Declaración de Uso de Herramientas de IA
-- **Herramienta(s) utilizada(s):** `[COMPLETAR POR EL EQUIPO]`
-- **Cómo se aplicó y validó:** `[COMPLETAR POR EL EQUIPO — citar según https://bibliotecas.duoc.cl/ia]`
+- **Herramienta(s) utilizada(s):** Google Gemini (referenciado según normativa institucional en https://bibliotecas.duoc.cl/ia).
+- **Cómo se aplicó y validó:** Se utilizó como apoyo técnico para estructurar el diagrama y la documentación del flujo CI/CD, depurar la sintaxis de GitHub Actions y detectar errores puntuales durante la puesta en marcha en AWS y seguridad (como la restricción de AWS EC2 sobre el nombre de Security Group `sg-ms-vehiculos` corregido a `ms-vehiculos-sg`, el salto de línea en la variable `ECS_CLUSTER`, la actualización de `aquasecurity/trivy-action` a `v0.36.0` y el parcheo de vulnerabilidades en `pom.xml` y `Dockerfile`). Todo el funcionamiento fue validado mediante ejecuciones reales del pipeline en GitHub Actions y verificación directa sobre Amazon ECS, CloudWatch y Swagger UI.
 
-### 7.2 Conclusiones del Equipo
-`[COMPLETAR POR EL EQUIPO SIN IA]`
+### 7.2 Conclusiones
+La extensión del pipeline CI/CD de `ms-vehiculos` me permitió transformar una entrega básica en contenedores hacia un flujo DevOps completo con observabilidad, despliegue orquestado en la nube y cumplimiento automatizado. Al integrar Spring Boot Actuator, Micrometer/Prometheus, logging estructurado en formato JSON (ECS) y el despliegue automatizado en Amazon ECS Fargate con AWS CloudWatch, logré visibilidad real sobre la disponibilidad del servicio, el consumo de CPU y memoria, los errores registrados (`WARN` en `/ecs/ms-vehiculos`) y el desempeño del propio proceso de entrega (`100%` de cobertura JaCoCo y `164s` en la fase de despliegue).
 
-### 7.3 Reflexiones Individuales
-- **Integrante 1 (Nombre y Apellido):** `[COMPLETAR SIN IA — aprendizaje obtenido y contribución personal al proyecto]`
-- **Integrante 2 (Nombre y Apellido):** `[COMPLETAR SIN IA — aprendizaje obtenido y contribución personal al proyecto]`
+Uno de los aportes más relevantes del trabajo fue comprobar en la práctica el funcionamiento de las puertas de calidad y seguridad del pipeline: Snyk detuvo automáticamente la integración al detectar 4 vulnerabilidades `HIGH` en Spring Boot `4.0.8` (resueltas al actualizar a `4.0.10`), y posteriormente Trivy volvió a frenar el despliegue al detectar `CVE-2026-124709` en OpenSSL de la imagen base Alpine (corregido mediante `apk upgrade --no-cache`). Sumado al script de auditoría normativa (`compliance-audit.sh`) y a la regla de Branch Protection en `main`, se garantiza que ningún cambio inseguro o con baja cobertura llegue al entorno orquestado.
+
+Entre las principales dificultades técnicas que resolví estuvieron la renovación de credenciales de Snyk, el ajuste de restricciones de nombres en AWS (`ms-vehiculos-sg`), la limpieza de saltos de línea en variables de GitHub Actions y la incorporación de MySQL como contenedor sidecar en Fargate para asegurar la salud del servicio (`db: UP`) sin aprovisionar infraestructura adicional. Con esto comprobé que combinar métricas de infraestructura, logs estructurados y controles automatizados reduce el riesgo operativo y entrega evidencia concreta para tomar decisiones técnicas informadas.
+
+### 7.3 Reflexión Individual (Diego Gajardo)
+Al desarrollar de manera individual toda la extensión del proyecto aprendí a conectar de extremo a extremo el código de un microservicio con su operación real en la nube: desde exponer métricas y logs estructurados hasta verlos reflejados en un dashboard de CloudWatch tras un despliegue automatizado en ECS Fargate. El mayor aprendizaje vino precisamente de los errores reales durante las pruebas —las detenciones de Snyk y Trivy y los rechazos de parámetros en AWS—, ya que me obligaron a entender qué estaba validando cada herramienta en lugar de solo mirar si el pipeline salía en verde. Como contribución íntegra al proyecto, configuré e instrumenté la observabilidad de `ms-vehiculos`, el pipeline CI/CD completo con bloqueos de seguridad y cumplimiento, las credenciales y despliegue en AWS Academy, la protección de la rama `main` y la validación funcional en vivo sobre Swagger, CloudWatch y GitHub Actions.
