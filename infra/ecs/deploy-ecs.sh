@@ -8,6 +8,12 @@ set -euo pipefail
 : "${CLOUDWATCH_DASHBOARD_NAME:=doy0101-ms-vehiculos}"
 : "${DB_PASSWORD:=VehiculosEcs2026!}"
 
+AWS_REGION="$(printf '%s' "$AWS_REGION" | tr -d '\r\n[:space:]')"
+ECS_CLUSTER="$(printf '%s' "$ECS_CLUSTER" | tr -d '\r\n[:space:]')"
+ECS_SERVICE="$(printf '%s' "$ECS_SERVICE" | tr -d '\r\n[:space:]')"
+IMAGE_URI="$(printf '%s' "$IMAGE_URI" | tr -d '\r\n[:space:]')"
+CLOUDWATCH_DASHBOARD_NAME="$(printf '%s' "$CLOUDWATCH_DASHBOARD_NAME" | tr -d '\r\n[:space:]')"
+
 AWS_ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
 RENDERED_TASK_DEF="$(mktemp)"
 trap 'rm -f "$RENDERED_TASK_DEF"' EXIT

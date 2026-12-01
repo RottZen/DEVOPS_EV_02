@@ -247,6 +247,11 @@ jobs:
           DEPLOY_STATUS="Omitido (sin credenciales AWS configuradas)"
           PUBLIC_IP=""
 
+          AWS_DEFAULT_REGION="$(printf '%s' "${AWS_DEFAULT_REGION:-us-east-1}" | tr -d '\r\n[:space:]')"
+          ECR_REPOSITORY="$(printf '%s' "${ECR_REPOSITORY:-}" | tr -d '\r\n[:space:]')"
+          ECS_CLUSTER="$(printf '%s' "${ECS_CLUSTER:-}" | tr -d '\r\n[:space:]')"
+          ECS_SERVICE="$(printf '%s' "${ECS_SERVICE:-}" | tr -d '\r\n[:space:]')"
+
           if [ -n "${AWS_ACCESS_KEY_ID:-}" ] && [ -n "${AWS_SECRET_ACCESS_KEY:-}" ]; then
             AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
             if [ -n "${ECR_REPOSITORY:-}" ] && [ -n "${ECS_CLUSTER:-}" ] && [ -n "${ECS_SERVICE:-}" ]; then
