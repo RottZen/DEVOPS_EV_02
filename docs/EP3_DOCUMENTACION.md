@@ -70,9 +70,17 @@ Configurar sobre la rama `main`:
 
 ---
 
-## 5. Cómo Demostrar la Detención Automática del Pipeline (IE6)
+## 5. Demostración de Detención Automática del Pipeline (IE6)
 
-Para generar la evidencia de bloqueo automático en una rama de prueba / Pull Request (sin afectar `main`):
+### 5.1 Evidencia real registrada (Bloqueo por vulnerabilidades `HIGH` en Snyk)
+Durante la ejecución del pipeline sobre el commit `bfe0701` (con `spring-boot-starter-parent:4.0.8`), el job `security-scan` (`snyk test --maven-aggregate-project --severity-threshold=high`) detectó **4 vulnerabilidades `HIGH`** (`SNYK-JAVA-ORGSPRINGFRAMEWORK-22727152`, `22727191`, `22727208` y `SNYK-JAVA-ORGSPRINGFRAMEWORKBOOT-22729051`) y detuvo automáticamente el pipeline con `exit code 1`, impidiendo construir la imagen Docker y desplegar en la nube:
+
+![Bloqueo Snyk IE6](evidencias/ie6-bloqueo-snyk-4-high.png)
+
+La falla se corrigió en el commit `02df4e1` actualizando `spring-boot-starter-parent` a la versión `4.0.10`, tras lo cual `security-scan` volvió a pasar en verde.
+
+### 5.2 Pruebas adicionales reproducibles en rama/PR de prueba
+Para demostrar otros bloqueos en una rama de prueba / Pull Request (sin afectar `main`):
 
 - **Opción A (Falla de cumplimiento / secreto expuesto)**: agregar temporalmente una línea de prueba `password: clave_insegura_demo` en `src/main/resources/application.yml` y hacer push a una rama de prueba. El job `compliance-audit` fallará en `scripts/compliance-audit.sh` con código `1` e impedirá continuar hacia `docker-build-and-scan` y `deploy-cloud`.
 - **Opción B (Falla de calidad / cobertura)**: comentar temporalmente tests en `VehiculoServiceTest.java` para bajar la cobertura bajo `70%`. El job `unit-tests` fallará en `jacoco:check` y detendrá todo el pipeline.
