@@ -42,9 +42,65 @@ flowchart LR
 
 ---
 
-## 4. Configuración Pendiente en GitHub y AWS (Checklist del Equipo)
+## 4. Evidencias de Ejecución en Vivo (IE1–IE5)
 
-### 4.1 Secrets y Variables en GitHub (`Settings > Secrets and variables > Actions`)
+### 4.1 IE1 — Monitoreo, métricas Prometheus y logging estructurado JSON
+- **Endpoint `/actuator/health`** mostrando estado `UP` del microservicio, base de datos `MySQL` y sondas `liveness`/`readiness`:
+
+![Actuator Health UP](evidencias/ie1-actuator-health-up.png)
+
+- **Endpoint `/actuator/prometheus`** exponiendo métricas Micrometer en tiempo real:
+
+![Actuator Prometheus](evidencias/ie1-actuator-prometheus.jpg)
+
+- **Petición controlada HTTP 404 (`GET /api/v1/vehiculos/999`)** en Swagger UI para generar evento `WARN` trazable:
+
+![Swagger 404 WARN](evidencias/ie1-swagger-404-warn.png)
+
+- **CloudWatch Logs (`/ecs/ms-vehiculos`)** mostrando el evento estructurado en formato JSON (ECS) con `log.level: WARN`, `service.name: ms-vehiculos` y mensaje `Vehiculo no encontrado id=999`:
+
+![CloudWatch Logs JSON](evidencias/ie1-cloudwatch-logs-json.jpg)
+
+### 4.2 IE2 — Despliegue orquestado en Amazon ECS (Fargate)
+- **Clúster `doy0101-ecs` Activo** con **Container Insights** habilitado y servicio `ms-vehiculos` en Fargate (`1/1 tareas en ejecución`):
+
+![ECS Cluster y Servicio Activo](evidencias/ie2-ecs-cluster-servicio-activo.jpg)
+
+- **Prueba funcional en vivo (`POST /api/v1/vehiculos` -> `201 Created`)** sobre el servicio desplegado en ECS Fargate (`100.26.224.87:9004`):
+
+![Swagger POST 201 en vivo](evidencias/ie2-swagger-post-201-en-vivo.png)
+
+### 4.3 IE3 — Dashboards y métricas clave integradas al proceso CI/CD
+- **Pipeline CI/CD completo en verde** (5 fases aprobadas en `7m 1s`, commit `0e50624`):
+
+![Pipeline verde completo](evidencias/ie3-pipeline-verde-completo.png)
+
+- **Cobertura de pruebas JaCoCo (`100.00%`)** publicada en el resumen del workflow:
+
+![Cobertura JaCoCo 100](evidencias/ie3-cobertura-jacoco-100.png)
+
+- **Resumen ejecutivo CI/CD** con estado de despliegue ECS, cobertura, duración (`164s`) y URLs en vivo:
+
+![Resumen CI/CD y URLs en vivo](evidencias/ie3-resumen-cicd-urls-vivo.png)
+
+- **Dashboard CloudWatch (`doy0101-ms-vehiculos`)** — métricas de infraestructura ECS Container Insights (CPU, memoria, tareas activas vs deseadas y tráfico de red):
+
+![CloudWatch Dashboard Infraestructura](evidencias/ie3-cloudwatch-dashboard-infra.png)
+
+- **Dashboard CloudWatch (`doy0101-ms-vehiculos`)** — métricas personalizadas CI/CD (`DOY0101/CICD`: tiempo de despliegue, cobertura `100%`, `0` errores) y tabla de Logs Insights (`WARN`/`ERROR`):
+
+![CloudWatch Dashboard CI/CD y Logs](evidencias/ie3-cloudwatch-dashboard-cicd-logs.png)
+
+### 4.4 IE5 — Políticas de cumplimiento y protección de rama
+- **Regla de Branch Protection activa sobre `main`** exigiendo Pull Request y aprobación de los status checks obligatorios:
+
+![Branch Protection main](evidencias/ie5-branch-protection-main.png)
+
+---
+
+## 5. Configuración en GitHub y AWS (Checklist de Operación)
+
+### 5.1 Secrets y Variables en GitHub (`Settings > Secrets and variables > Actions`)
 
 - **Secrets obligatorios / recomendados**:
   - `SNYK_TOKEN`: token de autenticación de Snyk (ya utilizado en EV02).
@@ -52,34 +108,33 @@ flowchart LR
   - `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`: credenciales temporales de AWS Academy Learner Lab (o IAM) para desplegar en ECS y enviar métricas a CloudWatch.
 - **Variables (`Variables` tab)**:
   - `AWS_REGION`: `us-east-1`
-  - `ECR_REPOSITORY`: nombre del repositorio ECR (ej. `ms-vehiculos`)
-  - `ECS_CLUSTER`: nombre del clúster ECS (ej. `doy0101-ecs`)
-  - `ECS_SERVICE`: nombre del servicio ECS (ej. `ms-vehiculos`)
+  - `ECR_REPOSITORY`: nombre del repositorio ECR (`ms-vehiculos`)
+  - `ECS_CLUSTER`: nombre del clúster ECS (`doy0101-ecs`)
+  - `ECS_SERVICE`: nombre del servicio ECS (`ms-vehiculos`)
   - `SONAR_ORGANIZATION` y `SONAR_HOST_URL`: *(si se usa SonarCloud / servidor Sonar propio)*
 
-### 4.2 Branch Protection Rules en GitHub (`Settings > Branches > Add branch protection rule`)
+### 5.2 Branch Protection Rules en GitHub (`Settings > Branches > Add branch protection rule`)
 
-Configurar sobre la rama `main`:
-1. Marcar **Require a pull request before merging** (mínimo 1 aprobación y **Require review from Code Owners**).
-2. Marcar **Require status checks to pass before merging** y seleccionar los jobs:
+Configurado sobre la rama `main`:
+1. **Require a pull request before merging** (mínimo 1 aprobación y **Require review from Code Owners**).
+2. **Require status checks to pass before merging** con los jobs:
    - `Pruebas Unitarias y JaCoCo (>=70%)`
    - `Auditoría de Cumplimiento y Calidad`
    - `Análisis de Seguridad con Snyk`
    - `Build Docker, Trivy y Observabilidad`
-3. Marcar **Do not allow bypassing the above settings**.
 
 ---
 
-## 5. Demostración de Detención Automática del Pipeline (IE6)
+## 6. Demostración de Detención Automática del Pipeline (IE6)
 
-### 5.1 Evidencia real registrada (Bloqueo por vulnerabilidades `HIGH` en Snyk)
+### 6.1 Evidencia real registrada (Bloqueo por vulnerabilidades `HIGH` en Snyk)
 Durante la ejecución del pipeline sobre el commit `bfe0701` (con `spring-boot-starter-parent:4.0.8`), el job `security-scan` (`snyk test --maven-aggregate-project --severity-threshold=high`) detectó **4 vulnerabilidades `HIGH`** (`SNYK-JAVA-ORGSPRINGFRAMEWORK-22727152`, `22727191`, `22727208` y `SNYK-JAVA-ORGSPRINGFRAMEWORKBOOT-22729051`) y detuvo automáticamente el pipeline con `exit code 1`, impidiendo construir la imagen Docker y desplegar en la nube:
 
 ![Bloqueo Snyk IE6](evidencias/ie6-bloqueo-snyk-4-high.png)
 
 La falla se corrigió en el commit `02df4e1` actualizando `spring-boot-starter-parent` a la versión `4.0.10`, tras lo cual `security-scan` volvió a pasar en verde.
 
-### 5.2 Evidencia real registrada (Bloqueo en contenedor Docker con Trivy)
+### 6.2 Evidencia real registrada (Bloqueo en contenedor Docker con Trivy)
 Durante la ejecución sobre el commit `eca3a02`, el artefacto Java (`app/app.jar`) obtuvo **0 vulnerabilidades**, pero **Trivy** detectó **3 hallazgos `HIGH`** en paquetes base de `alpine 3.24.4` (`libcrypto3`, `libssl3`, `openssl` versión `3.5.9-r1`, `CVE-2026-124709` con parche disponible `3.5.9-r2`) y detuvo el pipeline (`exit code 1`) antes del smoke test y despliegue en la nube:
 
 ![Resumen Trivy IE6](evidencias/ie6-bloqueo-trivy-resumen.png)
@@ -88,7 +143,7 @@ Durante la ejecución sobre el commit `eca3a02`, el artefacto Java (`app/app.jar
 
 La falla se corrigió en el commit `46ecfcc` agregando `apk upgrade --no-cache` en `Dockerfile`.
 
-### 5.3 Pruebas adicionales reproducibles en rama/PR de prueba
+### 6.3 Pruebas adicionales reproducibles en rama/PR de prueba
 Para demostrar otros bloqueos en una rama de prueba / Pull Request (sin afectar `main`):
 
 - **Opción A (Falla de cumplimiento / secreto expuesto)**: agregar temporalmente una línea de prueba `password: clave_insegura_demo` en `src/main/resources/application.yml` y hacer push a una rama de prueba. El job `compliance-audit` fallará en `scripts/compliance-audit.sh` con código `1` e impedirá continuar hacia `docker-build-and-scan` y `deploy-cloud`.
@@ -98,18 +153,18 @@ Luego revertir el cambio de prueba y verificar el pipeline en verde.
 
 ---
 
-## 6. Secciones Obligatorias a Completar por el Equipo (Sin IA)
+## 7. Secciones Obligatorias a Completar por el Equipo (Sin IA)
 
 > [!IMPORTANT]
 > De acuerdo con las **Indicaciones para el Uso de Inteligencia Artificial (IA)** de `EP3_DOY0101_Estudiante.pdf`, las conclusiones, justificaciones técnicas finales y reflexiones individuales deben ser redactadas íntegramente por los estudiantes sin apoyo de IA.
 
-### 6.1 Declaración de Uso de Herramientas de IA
+### 7.1 Declaración de Uso de Herramientas de IA
 - **Herramienta(s) utilizada(s):** `[COMPLETAR POR EL EQUIPO]`
 - **Cómo se aplicó y validó:** `[COMPLETAR POR EL EQUIPO — citar según https://bibliotecas.duoc.cl/ia]`
 
-### 6.2 Conclusiones del Equipo
+### 7.2 Conclusiones del Equipo
 `[COMPLETAR POR EL EQUIPO SIN IA]`
 
-### 6.3 Reflexiones Individuales
+### 7.3 Reflexiones Individuales
 - **Integrante 1 (Nombre y Apellido):** `[COMPLETAR SIN IA — aprendizaje obtenido y contribución personal al proyecto]`
 - **Integrante 2 (Nombre y Apellido):** `[COMPLETAR SIN IA — aprendizaje obtenido y contribución personal al proyecto]`
