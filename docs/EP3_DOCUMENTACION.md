@@ -79,7 +79,16 @@ Durante la ejecución del pipeline sobre el commit `bfe0701` (con `spring-boot-s
 
 La falla se corrigió en el commit `02df4e1` actualizando `spring-boot-starter-parent` a la versión `4.0.10`, tras lo cual `security-scan` volvió a pasar en verde.
 
-### 5.2 Pruebas adicionales reproducibles en rama/PR de prueba
+### 5.2 Evidencia real registrada (Bloqueo en contenedor Docker con Trivy)
+Durante la ejecución sobre el commit `eca3a02`, el artefacto Java (`app/app.jar`) obtuvo **0 vulnerabilidades**, pero **Trivy** detectó **3 hallazgos `HIGH`** en paquetes base de `alpine 3.24.4` (`libcrypto3`, `libssl3`, `openssl` versión `3.5.9-r1`, `CVE-2026-124709` con parche disponible `3.5.9-r2`) y detuvo el pipeline (`exit code 1`) antes del smoke test y despliegue en la nube:
+
+![Resumen Trivy IE6](evidencias/ie6-bloqueo-trivy-resumen.png)
+
+![Detalle CVE Trivy IE6](evidencias/ie6-bloqueo-trivy-detalle-cve.png)
+
+La falla se corrigió en el commit `46ecfcc` agregando `apk upgrade --no-cache` en `Dockerfile`.
+
+### 5.3 Pruebas adicionales reproducibles en rama/PR de prueba
 Para demostrar otros bloqueos en una rama de prueba / Pull Request (sin afectar `main`):
 
 - **Opción A (Falla de cumplimiento / secreto expuesto)**: agregar temporalmente una línea de prueba `password: clave_insegura_demo` en `src/main/resources/application.yml` y hacer push a una rama de prueba. El job `compliance-audit` fallará en `scripts/compliance-audit.sh` con código `1` e impedirá continuar hacia `docker-build-and-scan` y `deploy-cloud`.
