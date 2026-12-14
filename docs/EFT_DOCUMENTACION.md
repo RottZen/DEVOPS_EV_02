@@ -87,6 +87,15 @@ flowchart LR
 | **IE12. Istio Service Mesh y CloudWatch Dashboards** | Manifiestos Istio (`Gateway`, `VirtualService` con timeouts/retries, `DestinationRule` con mTLS y circuit breaker, `Telemetry` Prometheus) + Dashboard CloudWatch `doy0101-ms-vehiculos` y Dashboard Grafana. | [`infra/k8s/istio/`](../infra/k8s/istio/virtualservice.yaml), [`dashboard-ms-vehiculos.json`](../observability/cloudwatch/dashboard-ms-vehiculos.json), [`ms-vehiculos-dashboard.json`](../observability/grafana/dashboards/ms-vehiculos-dashboard.json), [`ie3-cloudwatch-dashboard-infra.png`](evidencias/ie3-cloudwatch-dashboard-infra.png), [`ie3-cloudwatch-dashboard-cicd-logs.png`](evidencias/ie3-cloudwatch-dashboard-cicd-logs.png) |
 | **IE13. Pruebas de aceptación y políticas de cumplimiento** | Pruebas E2E `acceptance-tests.sh` previas al despliegue, auditoría normativa `compliance-audit.sh`, `sonar-project.properties` y Branch Protection Rules activas sobre `main`. | [`acceptance-tests.sh`](../scripts/acceptance-tests.sh), [`compliance-audit.sh`](../scripts/compliance-audit.sh), [`sonar-project.properties`](../sonar-project.properties), [`ie5-branch-protection-main.png`](evidencias/ie5-branch-protection-main.png) |
 
+### 3.1 Evidencias de Flujo Git Flow, Pull Requests y SonarCloud (EFT)
+- **Pull Requests `#14` (`feature/eft-aceptacion-istio-ghcr`) y `#15` (`hotfix/dependabot-target-develop`) fusionados en `main` con `7/7` checks aprobados:**
+
+![PRs Git Flow fusionados](evidencias/ie3-prs-gitflow-merged.jpg)
+
+- **Checks aprobados en PR incluyendo SonarCloud (`Quality Gate passed`), Snyk, Auditoría, JaCoCo, Trivy y Pruebas de Aceptación E2E:**
+
+![SonarCloud y checks en PR](evidencias/ie8-sonarcloud-pr-checks-verde.jpg)
+
 ---
 
 ## 4. Cierre, Reflexión Individual y Declaración de Uso de IA
