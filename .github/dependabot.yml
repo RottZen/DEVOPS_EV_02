@@ -1,15 +1,17 @@
 version: 2
 updates:
-  # Monitoreo continuo de dependencias
+  # Monitoreo continuo de dependencias (alineado con Git Flow hacia develop)
   - package-ecosystem: "maven"
     directory: "/"
+    target-branch: "develop"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
 
-  # Monitoreo de seguridad de la imagen base de Docker
+  # Monitoreo de seguridad de la imagen base de Docker (alineado con Git Flow hacia develop)
   - package-ecosystem: "docker"
     directory: "/"
+    target-branch: "develop"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
