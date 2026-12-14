@@ -1,0 +1,9 @@
+apiVersion: telemetry.istio.io/v1
+kind: Telemetry
+metadata:
+  name: ms-vehiculos-telemetry
+  namespace: ms-vehiculos
+spec:
+  metrics:
+    - providers:
+        - name: prometheus

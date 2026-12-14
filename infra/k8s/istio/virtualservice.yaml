@@ -1,0 +1,30 @@
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: ms-vehiculos-vs
+  namespace: ms-vehiculos
+spec:
+  hosts:
+    - "*"
+  gateways:
+    - ms-vehiculos-gateway
+  http:
+    - match:
+        - uri:
+            prefix: /api/v1/vehiculos
+        - uri:
+            prefix: /actuator
+        - uri:
+            prefix: /swagger-ui
+        - uri:
+            exact: /
+      route:
+        - destination:
+            host: ms-vehiculos.ms-vehiculos.svc.cluster.local
+            port:
+              number: 80
+      timeout: 5s
+      retries:
+        attempts: 3
+        perTryTimeout: 2s
+        retryOn: 5xx,connect-failure,refused-stream

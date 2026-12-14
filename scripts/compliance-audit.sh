@@ -111,6 +111,19 @@ else
   fail_check "Cobertura JaCoCo (>=70%)" "No se encontró ${JACOCO_XML}; ejecute mvn clean verify antes de auditar."
 fi
 
+# 6. Cumplimiento de Service Mesh Istio y Pruebas de Aceptación (EFT IE12 / IE13)
+EFT_ISSUES=""
+for f in infra/k8s/istio/gateway.yaml infra/k8s/istio/virtualservice.yaml infra/k8s/istio/destinationrule.yaml infra/k8s/istio/telemetry.yaml scripts/acceptance-tests.sh; do
+  [ -s "$f" ] || EFT_ISSUES="${EFT_ISSUES}falta ${f}; "
+done
+grep -q "istio-injection: enabled" infra/k8s/namespace.yaml || EFT_ISSUES="${EFT_ISSUES}falta istio-injection en namespace.yaml; "
+
+if [ -z "$EFT_ISSUES" ]; then
+  pass_check "Istio y Pruebas de Aceptación" "Manifiestos Istio, inyección en namespace y script E2E presentes."
+else
+  fail_check "Istio y Pruebas de Aceptación" "$EFT_ISSUES"
+fi
+
 echo "" >> "$REPORT_FILE"
 echo "Total de fallas críticas: **${FAILURES}**" >> "$REPORT_FILE"
 
